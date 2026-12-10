@@ -270,15 +270,8 @@ td.filled{background:var(--jade-soft)!important;color:var(--jade-deep);font-weig
           <option value="" disabled selected>— Choisir —</option>
         </select>
       </div>
-      <div class="field">
-        <label>Réseau professionnel</label>
-        <div class="radio-row">
-          <label class="radio-pill"><input type="radio" name="imp-reseau-yn" value="oui" required> Oui</label>
-          <label class="radio-pill"><input type="radio" name="imp-reseau-yn" value="non" required> Non</label>
-        </div>
-      </div>
       <div class="field" id="imp-reseau-row" style="display:none">
-        <label for="imp-reseau">Quel réseau ?</label>
+        <label for="imp-reseau">Réseau professionnel</label>
         <div class="combo">
           <input type="text" id="imp-reseau" autocomplete="off" placeholder="Tapez pour rechercher un réseau…">
           <ul class="combo-list" id="imp-reseau-list"></ul>
@@ -554,7 +547,6 @@ function openImportForm(defaultName, progress){
     el('imp-name').value = defaultName || '';
     el('imp-salon-row').style.display = 'none';
     el('imp-salon').required = false;
-    document.querySelectorAll('input[name="imp-reseau-yn"]').forEach(r => r.checked = false);
     el('imp-reseau-row').style.display = 'none';
     reseauCombo.value = '';
     let lastOwner = ''; try{ lastOwner = localStorage.getItem(LAST_OWNER_KEY) || ''; }catch{}
@@ -567,22 +559,16 @@ function openImportForm(defaultName, progress){
       el('imp-salon-row').style.display = isSalon ? '' : 'none';
       el('imp-salon').required = isSalon;
       if(!isSalon) el('imp-salon').value = '';
+      // Source « Partenariats » -> on demande le nom du réseau professionnel
+      const isPartenariat = el('imp-source').value === 'Partenariats';
+      el('imp-reseau-row').style.display = isPartenariat ? '' : 'none';
+      if(!isPartenariat) reseauCombo.value = '';
     }
     el('imp-source').addEventListener('change', updateSalonVisibility);
-
-    const reseauYN = () => (document.querySelector('input[name="imp-reseau-yn"]:checked') || {}).value || '';
-    function updateReseauVisibility(){
-      const yes = reseauYN() === 'oui';
-      el('imp-reseau-row').style.display = yes ? '' : 'none';
-      if(!yes) reseauCombo.value = '';
-    }
-    const reseauRadios = document.querySelectorAll('input[name="imp-reseau-yn"]');
-    reseauRadios.forEach(r => r.addEventListener('change', updateReseauVisibility));
 
     function cleanup(){
       overlay.classList.remove('show');
       el('imp-source').removeEventListener('change', updateSalonVisibility);
-      reseauRadios.forEach(r => r.removeEventListener('change', updateReseauVisibility));
       form.removeEventListener('submit', onSubmit);
       el('imp-cancel').removeEventListener('click', onCancel);
     }
@@ -593,11 +579,10 @@ function openImportForm(defaultName, progress){
       const salon = source === 'Salon' ? el('imp-salon').value : '';
       const importName = el('imp-name').value.trim() || defaultName;
       if(!marque || !source || (source === 'Salon' && !salon)) return;
-      const reseauPro = reseauYN();
-      if(!reseauPro) return;
-      if(reseauPro === 'oui' && !reseauCombo.check(true)) return;
+      const isPartenariat = source === 'Partenariats';
+      if(isPartenariat && !reseauCombo.check(true)) return;
       if(!ownerCombo.check(true)) return;
-      const reseau = reseauPro === 'oui' ? reseauCombo.value : '';
+      const reseau = isPartenariat ? reseauCombo.value : '';
       const owner = ownerCombo.value;
       try{ localStorage.setItem(LAST_OWNER_KEY, owner); }catch{}
       cleanup();
