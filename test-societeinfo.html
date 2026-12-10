@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Test API Societeinfo</title>
+<style>
+  body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#F5F7FA;color:#14233A;margin:0;padding:32px}
+  .card{max-width:760px;margin:0 auto;background:#fff;border-radius:14px;padding:28px;box-shadow:0 4px 20px rgba(20,35,58,.08)}
+  h1{font-size:20px;margin:0 0 6px}
+  p.sub{color:#6B7686;font-size:13px;margin:0 0 22px}
+  label{display:block;font-size:12px;font-weight:600;margin:14px 0 6px}
+  input{width:100%;box-sizing:border-box;font-size:14px;padding:10px 12px;border:1px solid #E4E8EF;border-radius:9px;background:#F5F7FA;font-family:inherit}
+  .hint{font-size:11px;color:#9AA4B2;margin-top:4px}
+  button{margin-top:20px;font-size:14px;font-weight:600;color:#fff;background:#0E9E78;border:none;border-radius:9px;padding:11px 20px;cursor:pointer}
+  button:disabled{opacity:.5;cursor:wait}
+  .result{margin-top:24px;padding:16px;border-radius:10px;font-size:14px;line-height:1.5;display:none}
+  .ok{background:#E7F6F0;border:1px solid #0E9E78}
+  .ko{background:#FDECEA;border:1px solid #D6453C}
+  .phones{margin:10px 0 0;padding-left:20px}
+  pre{background:#14233A;color:#E4E8EF;padding:14px;border-radius:10px;font-size:12px;overflow:auto;max-height:400px;margin-top:14px;display:none}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Test de l'API Societeinfo</h1>
+  <p class="sub">Vérifie que Societeinfo accepte les appels depuis une page web et montre ce qu'il renvoie pour une entreprise. La clé n'est enregistrée nulle part.</p>
+
+  <label for="key">Clé API Societeinfo</label>
+  <input type="password" id="key" autocomplete="off" placeholder="Collez votre clé ici">
+
+  <label for="siren">SIREN de l'entreprise à tester (9 chiffres)</label>
+  <input type="text" id="siren" value="552032534">
+  <div class="hint">Par défaut : Danone. Mettez une entreprise dont vous connaissez le numéro standard.</div>
+
+  <label for="url">Adresse d'appel (ne modifiez que si la documentation Societeinfo indique autre chose)</label>
+  <input type="text" id="url" value="https://societeinfo.com/app/rest/api/v2/company.json/{SIREN}?key={KEY}">
+  <div class="hint">{SIREN} et {KEY} sont remplacés automatiquement.</div>
+
+  <button id="go">Tester</button>
+
+  <div class="result" id="result"></div>
+  <pre id="raw"></pre>
+</div>
+
+<script>
+const el = id => document.getElementById(id);
+
+// Cherche dans la réponse tous les champs qui ressemblent à un téléphone
+function findPhones(obj, path, out){
+  if(obj == null) return out;
+  if(Array.isArray(obj)){ obj.forEach((v,i) => findPhones(v, `${path}[${i}]`, out)); return out; }
+  if(typeof obj === 'object'){
+    Object.entries(obj).forEach(([k,v]) => {
+      const p = path ? `${path}.${k}` : k;
+      if(/phone|tel|standard|fax/i.test(k) && v != null && typeof v !== 'object' && String(v).trim() !== '') out.push({ path:p, value:String(v) });
+      else findPhones(v, p, out);
+    });
+  }
+  return out;
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+el('go').addEventListener('click', async () => {
+  const key = el('key').value.trim();
+  const siren = el('siren').value.replace(/\s/g,'');
+  const res = el('result'), raw = el('raw');
+  res.style.display = 'none'; raw.style.display = 'none';
+  if(!key){ alert('Collez votre clé API.'); return; }
+  const url = el('url').value.replace('{SIREN}', encodeURIComponent(siren)).replace('{KEY}', encodeURIComponent(key));
+  el('go').disabled = true;
+  let response, text;
+  try{
+    response = await fetch(url);
+    text = await response.text();
+  }catch(e){
+    res.className = 'result ko'; res.style.display = 'block';
+    res.innerHTML = `<b>❌ Appel bloqué par le navigateur.</b><br>Societeinfo n'autorise probablement pas les appels depuis une page web (blocage « CORS »), ou l'adresse est incorrecte.<br><br>➜ Copiez ce message à Claude. Pour plus de détails : clic droit → Inspecter → onglet Console.`;
+    el('go').disabled = false; return;
+  }
+  el('go').disabled = false;
+  let json = null; try{ json = JSON.parse(text); }catch{}
+  const safe = (json ? JSON.stringify(json, null, 2) : text).split(key).join('••••');   // ne jamais afficher la clé
+  raw.textContent = safe.slice(0, 20000); raw.style.display = 'block';
+  res.style.display = 'block';
+  if(!response.ok){
+    res.className = 'result ko';
+    res.innerHTML = `<b>⚠ L'appel passe (pas de blocage navigateur ✓) mais Societeinfo répond une erreur ${response.status}.</b><br>Clé, adresse ou crédits à vérifier. Copiez la réponse ci-dessous à Claude (votre clé y est masquée).`;
+    return;
+  }
+  const phones = json ? findPhones(json, '', []) : [];
+  res.className = 'result ok';
+  res.innerHTML = `<b>✅ Ça marche : Societeinfo accepte les appels depuis une page web.</b>`
+    + (phones.length
+        ? `<br>Téléphones trouvés dans la réponse :<ul class="phones">${phones.map(p => `<li><code>${esc(p.path)}</code> : <b>${esc(p.value)}</b></li>`).join('')}</ul>`
+        : `<br>Aucun champ téléphone repéré automatiquement.`)
+    + `<br>➜ Copiez ce résultat et la réponse ci-dessous à Claude (votre clé y est masquée).`;
+});
+</script>
+</body>
+</html>

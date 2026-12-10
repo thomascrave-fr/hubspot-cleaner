@@ -184,6 +184,19 @@ td.filled{background:var(--jade-soft)!important;color:var(--jade-deep);font-weig
 .field input[type="text"],.field select{width:100%;font-family:'Inter',sans-serif;font-size:14px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--paper);color:var(--ink);outline:none;transition:border-color .15s}
 .field input[type="text"]:focus,.field select:focus{border-color:var(--jade)}
 .field-hint{font-size:11px;color:var(--faint);margin-top:5px}
+#import-modal{overflow-y:auto;align-items:flex-start}
+#import-modal .modal-card{margin:auto 0;padding-bottom:24px}
+#import-modal .modal-card:has(.combo-list.show){margin-bottom:240px}
+.radio-row{display:flex;gap:10px}
+.radio-pill{display:flex !important;align-items:center;gap:8px;margin:0 !important;font-size:14px !important;font-weight:500 !important;color:var(--ink) !important;padding:9px 16px;border:1px solid var(--line);border-radius:9px;background:var(--paper);cursor:pointer;transition:border-color .15s}
+.radio-pill:has(input:checked){border-color:var(--jade);background:var(--jade-soft)}
+.radio-pill input{accent-color:var(--jade);margin:0}
+.combo{position:relative}
+.combo-list{display:none;position:absolute;left:0;right:0;top:calc(100% + 4px);max-height:220px;overflow-y:auto;margin:0;padding:4px;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:9px;box-shadow:0 10px 30px rgba(20,35,58,.15);z-index:5}
+.combo-list.show{display:block}
+.combo-list li{padding:8px 10px;border-radius:6px;font-size:14px;cursor:pointer}
+.combo-list li.active{background:var(--jade-soft);color:var(--jade-deep)}
+.combo-list li.empty{color:var(--faint);cursor:default}
 .modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:24px}
 .btn-modal-cancel{font-size:13px;font-weight:600;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:9px;padding:10px 16px;cursor:pointer}
 .btn-modal-cancel:hover{border-color:var(--faint);color:var(--ink)}
@@ -247,6 +260,28 @@ td.filled{background:var(--jade-soft)!important;color:var(--jade-deep);font-weig
         <select id="imp-salon">
           <option value="" disabled selected>— Choisir —</option>
         </select>
+      </div>
+      <div class="field">
+        <label>Réseau professionnel</label>
+        <div class="radio-row">
+          <label class="radio-pill"><input type="radio" name="imp-reseau-yn" value="oui" required> Oui</label>
+          <label class="radio-pill"><input type="radio" name="imp-reseau-yn" value="non" required> Non</label>
+        </div>
+      </div>
+      <div class="field" id="imp-reseau-row" style="display:none">
+        <label for="imp-reseau">Quel réseau ?</label>
+        <div class="combo">
+          <input type="text" id="imp-reseau" autocomplete="off" placeholder="Tapez pour rechercher un réseau…">
+          <ul class="combo-list" id="imp-reseau-list"></ul>
+        </div>
+      </div>
+      <div class="field">
+        <label for="imp-owner">Propriétaire des fiches</label>
+        <div class="combo">
+          <input type="text" id="imp-owner" autocomplete="off" placeholder="Tapez un prénom ou un nom…" required>
+          <ul class="combo-list" id="imp-owner-list"></ul>
+        </div>
+        <div class="field-hint">Utilisateur HubSpot à qui seront attribués les contacts et les entreprises.</div>
       </div>
       <div class="modal-actions">
         <button type="button" class="btn-modal-cancel" id="imp-cancel">Annuler</button>
@@ -365,6 +400,102 @@ const MARQUES = ['Club Employés','Gifteo FR','CSE Finance','Iconic Events','Tra
 const SOURCES = ['SDR Outbound','Sales Outbound','Inbound','Salon','Partenariats','Recommandation'];
 const SALONS = ['Positive Park S1','Brest 2026 S1 SCSE','Marseille 2026 S1 SCSE','Rouen 2026 S1 SCSE','Nantes 2026 S1 SCSE','Lyon 2026 S1 SCSE','La Grande-Motte 2026 S1 SCSE','Paris 2026 S1 SCSE','Lille 2026 S1 SCSE','Toulouse 2026 S1 SCSE','Dijon 2026 S1 SCSE','Bordeaux 2026 S1 SCSE','Europa Park 2026 S1 SCSE','Rennes 2026 S1 SCSE','Clermont-Ferrand 2026 S1 SCSE','La Rochelle 2026 S1 SCSE','Amiens 2026 S1 SCSE','Nice 2026 S1 SCSE','Caen 2026 S1 SCSE','Saint-Étienne 2026 S1 SCSE','Angers 2026 S1 SCSE','Disneyland Paris 2026 S1 SCSE','Pairi Daiza 2026 S1 SCSE','CSE Horizon Auvergne 2026','Rencontres des CSE au Puy du Fou 2026','Club Med – La Palmyre 2026 S1 SCSE','Pharmagora S1','Petit 1 Rouen S1','Petit 1 Paris S1','Petit 1 Avignon S1','Petit 1 Lyon S1','Petit 1 Nantes S1','Petit 1 Lille S2','Petit 1 Colmar S2','Petit 1 Clermont Ferrand S2','Petit 1 Toulouse S2','Lyon ELUCEO 2026 S1','Reims ELUCEO 2026 S1','Marseille ELUCEO 2026 S1','Strasbourg ELUCEO 2026 S1','Lille ELUCEO 2026 S1','Rennes ELUCEO 2026 S1','Toulouse ELUCEO 2026 S1','Bordeaux ELUCEO 2026 S1','Le Havre ELUCEO 2026 S1','Metz ELUCEO 2026 S1','Rennes ELUCEO 2026 S2','Lyon ELUCEO 2026 S2','Marseille ELUCEO 2026 S2','Lille ELUCEO 2026 S2','Toulouse ELUCEO 2026 S2','Bordeaux ELUCEO 2026 S2','Paris ELUCEO 2026 S2','Blagnac 2026 S1 CGR','Saint-Quentin 2026 S1 CGR','Périgueux 2026 S1 CGR','Beauvais 2026 S1 CGR','Agen 2026 S1 CGR','Tarnos 2026 S1 CGR','Carcassonne 2026 S2 CGR','La Ciotat 2026 S2 CGR','Bruay-La-Buissière 2026 S2 CGR','Lescar 2026 S2 CGR','Montauban 2026 S2 CGR','Nîmes 2026 S2 CGR','Brignais 2026 S2 CGR','OM SUMMIT 2026 (Iconic)','Croisière ELUCEO 2025 S2'];
 
+// Valeurs de la propriété HubSpot « reseau_professionnel » (objet Entreprise).
+// À tenir à jour si de nouveaux réseaux sont ajoutés dans HubSpot.
+const RESEAUX = ['OTRE Normandie','OTRE PDL','Area Nouvelle-Aquitaine','Well & Well','FNAIM 13','CSAD Pro','Untec','Cercle Optique','G-mind','Area Occitnaie','Groupement pharmacies Rocade','ASVEL Villeurbanne','Groupement Sopharef','Pharmacie de France','Groupement Flexiplus','Vetosol','A&E Conseils','Ruches de Lille','Boticinal','Créche entreprendre','Croix du sud',"Les p'tits Babadins",'Synerga','Leader Santé','Area Centre Val de Loire','Aria Sud','Citizen Vet','Aria Nouvelle Aquitaine','Factorial RH','Wepharma','Orge & Houblons','VDO',"Oxygen'Pharma",'Pyxis Pharma','Réseau Pharma Méditerranée','Pharmedistore','Area Normandie','Iron Body Fit','Réseau santé','Lead Partenariat','Ligeriaa Aria Pays de la Loire','Pharmacorp','UDE04','DCF 31','MAG3 Allianz','Poupischool','Cosmed','UCT','CPME 31','OEC Occitanie','Nounousprivilège','UMIH 72','Axial / A+Glass','CPME 07','CENTRAKOR','FFMAS','AGEA','FNAP','Juby Interim','VAFC','Avrion Bayonnais Rugby','FFCO','REDES','CEIDO','VITROPOLE','UCICP','FNAIM44','FNTV','ADETO','FNAIM 83','Asso restaurants et bars de Pornic','Easytax','Global PRE','FNAIM Savoie Mont Blanc','FNAIM12','FNAIM13','Asso REMI',"La Cabande d'Achille & Camille",'Groupement IAF','Le cercle du propre','Les merveilles','La Dica',"Mcdonald's","Asso coeur d'Orvault",'Réseau ARAPL','Bras Droit des Dirigeants','Carrefour market','Carrefour contact','Carrefour','Leclerc','Système U','Burger King','APEF','Auto Roady','KFC','STEF','Renault','MFR','ADMR','EIFFAGE','PICOTY','Volkswagen','Intermarché','Jeunes Agriculteurs','Coordination Rurale','VandB','Auchan','Vinci','Bouygues','Paprec','Arthurimmo','Fédération Commerce Sud Vilaine']
+  .sort((a,b) => a.localeCompare(b, 'fr', {sensitivity:'base'}));
+
+// Utilisateurs HubSpot ACTIFS pouvant être propriétaires des fiches.
+// À tenir à jour lors des arrivées / départs.
+const OWNERS = [...new Set(['Cyril Badin','Raphaël Gomes','Maxime Thorrez','Pétronille Rivière','Margaux Crappier','Mathis Matoko','Martin STIEG','Grégoire Franses','Rémi Trémollières','Theo Reynaud','Léo Cerisier','Tanguy Lesaffre','Marie Bourdon','Louis Bonne','Robin Welt','Nicolas Decroix','Medhi Rabahi','Quentin Vézilier','Clément Devisme','Victor Lucciardi','Sabri Madi','Hugo Habudzik','Antoine Remy','Théo Durand','Mathéo Lombardo','Pierre-Alexandre Cros','Lisa Coutinho','Elisa Thillou','Lucas Fourny','Romain Coursier','Louise Demoncheaux','Maxime Legrand','Germain Veillon','Manon Perchard','Elisa Menard','Manon RENAUDIN','Rafael Dhalluin',
+  'Jonathan Charles-Gervais','Juliette Jaillet','Paul Krucker','Nicolas Berghgracht','Eve Couraud','Théo Pastoretto','Amine Ouazghari','Lucas Biscay','Louis Drubigny','Bertrand Beaudoin','Antoine Gibb','Hugo Caporiondo','Alexine Boucher-Roulleau','Loren Pereira','Elodie VEDIE','Hugo Couvreur','Arnaud Diebolt','Lucie Remillieux','Dune Pailloux','Eva Barral','Louise Bodet','Clément Bosquelle','Chloë Pain','Lauriane Bavay','Prune Stock','Thibault RAYMOND','Julien Reymond','Benjamin Garcin','Thomas Crave','ANNE SOPHIE LONGELIN','Titouan David','Marie Costet',"Nicolas Brun d'Arre",'Anna Taieb','Marie Rustenholz','Maysa Mejri','Léa Garel','Marie cimiere','Thomas Devaux','Pauline Marty','Jules Barraud','Myriam Bendiaf','Edouard Noblecourt','Grégoire NASSINI','Arij Ghanmi','Harry Cox','Jacob Tregear','Aymeric Soulain','maud hamelin','Pierre Gueret','Joris Buchot','Camille Chauvey','Félix de La Fouchardière','Blandine Ygou','Sophie Noel','Edouard Foures','Florian Auzet','Rachid Arroudj','Mathis Thomas',
+  'Manon Espanet','Contact Delvoz','Contact Iconic Events','amy Collins','Votre animateur JDCSE','Contact CSE Finance','Contact Formoz','Contact Travel&Vous','Maxence Berschy','Théo Reynaud','Gregoire Thomas','Charlotte Depoorter','Clément Pers','Gabriel Leleivaï','Alice Kayser','Sarah Jehl','Celeste Quilgars','Jean Gullaud','Basile Saillard','Jeremy Chabert','Diane Dinaire','Baptiste Mory','Elodie Brossat','Juliette Laborde','Maxime Leconte','Sophie Roppelt Saint-Lebe','Candice Langenfeld','Camille Thoreux','Victoire Brunet','Charlotte Coutier','Martin Gilbert','Mitia Laffon','Sébastien Delecroix','William SAINSARD','commande partenariat','Bernice Malete','Orlane Chikh','Eva Berthe','Maxime VIDAL MALDONADO','Louise Fraissé','Eloïse Rustenholz','Lou Enguerrand','Parmentier Lenny','Aurelien Cornubert','Baptiste Lanoue','Kentin Marchand','Louise Mezange','Marie Mantione','Zakaria Benyahia','Enzo Blondelot','Quentin Favre','Iris Ahyi','Shady Elsaid','Inès Cugura','Mattieu Cervoni','Xavier Beslot','Lola Plançon','Sophie Carbonnel','Eva Basle','Valentin Rio','Victor Sibeyre','Emeline Kruzezinsky','Louis Ferriere','Alban Monteux','Julien RÉGNIER','Lauren Arnone','Audrey Guglielmetti','Nicolas SAINT-PAUL','Compta Client','Yohann Laurent',
+  'Sami El Khalfi','Charlotte Tetaud','Emma Miotti','Matthieu Delarbre','Melissa Yala','Leo Nicoleau','Lorris Odet','Camille Chabanier','Eva Zumkeller','Maxence Trouve','Anaïs Morice','Sinan Ozturk','Mélanie Duvivier','Raphael Coince','Raphaël Muffato','Biro Samuel','Alina Lyubinetska','Thomas Sangouard','Wassim Yazback','Alessandro Jamin','Team Admin-Support','Stephanie Ponvienne','Alexandra Dubois','Romain Rostagnat','Galliane Molinier','Juliette Cortes','Vivien Meyniel','Dorian Santin','Gaetan Perez','Philippe Deydier','Clara Chomienne','Paul Goualin','Maxence Durand','Clarisse CAPDEVILLE','Sergio Fernandez','Céline Griffart','Caroline Nardy','Parts Parts','Bonjour Club','Elvira Abiassi','Tatiana Gournaden','Joris Dulac','Charles Givone','Marc Gemmrich','Léa Arab','Carla Billon','Vera Ovcharenko','Gregoire Caillier','Clara Maujean',
+  'Hugo ROSE','Carl Lizier','Marius Colomb','Cloé Vujcic','Julie Journot','Mathilde Bonmarchand','Matthew Nealon','Quentin BERRA','Jules Chavant','Peter Logan','Aurore BLONDEAU','Juliette Malon','Corentin GUIBERT','Clara Gauthier','Timoté Leblanc','Théo Corbin','Sacha Dupouy','Amine Zahrani','Dylan Waelkens','Louis Jacquemin','Chloé OTTAVIANO','Matteo NARDONE','Elisa ROBERT','Arnaud de Lisle','Anthony PELLAN','Morybah COULIBALY','Anaïs LAUVERGNIER','Enzo SOYERE','Gabriel Lucas','Jules BENNASAR','Eloane BERTAGNA','Lucas Jules','Paul Flon','Antoine LEGAY','Yanis Moreau','Bastien Chapdaniel','Léon Défossé','Siga Camara','Laura Privitera','Enzo Poujet','Artus MICHEL','Lia Severan','Lucie Graff','Flore Reutter','Amely Chanu','Julie Camuzet','Titouan Texier','Marine LOIZEAU','Thomas Laurent','Fabio Jany','Monty Martin-Zakheim','Colin MADELEINE','Léo DELBOSC','Anaïs SANCHEZ','Romane NOUGE','Noah BOISLEVANT','Kenan Benazouz','Léo BOLLENGIER','Theodora Bord','Manahune HENCHES','Judith Doucet','Léane VERON','Martin Desurmont','Brandon Vincent','Massimiliano Fava','Evan Sada','Raphaël BARNOUIN','Maxime Arnaud','Alexia PEYRESSATRE','Clement Bredillard','Hortense Buseine','Pierre Cartier-Millon','Alexis Salvatore','Jocelyn Chailan','Lily Welton','Ketty Brelu Brelu',
+  'Jules PISIAUX','Matéo Segers','Soline Barré','Eliard ELFAKIR','Baptiste PAGEAUD','Alison SALADIN','Kristina JOVANOVIC','Mila Gabriel','Gabin Tetart','Joséphine ZELLER','Alexandre Sinanian','Margot POUPAERT','Flavien DEAL','Valentin Doncieux','Antoine TRONELLE','Jules JOSSE','Pauline Lottin','Misra Yuksel','Lauryne Font','Chiara MAZZONE','Cassandra Bourgogne','Aurélien ROCHE','Emma Isotton','Maïré CHEVRIER','Dorian Cubeddu','Sylvain GROUES','Fidel Lugo','Esra Ozer','Samuel Biro','Eva Delatronchette','Thomas LE BRUN','Jonathan PIQUEREL','Alex COTTARD','Dorine Brandon','Chloé DUCHESNE','Florian Salvignol','Lucas Enée','Adrien Nabet','Gatien PENNING','Thibault BOUVET','Calie VETRANO','Club Employés - Customer Agent','Marjory HOBMA','Marie-Louise MOREIRA','Paul RAIMBAULT','maxime lunari','Thomas Schaerly','Colin Finas','Anna Lide','Julia Signe','Elia Claudel','Julie Rogeon','Louis Bouchenoire','Arno Crozier','fadhel dhahri','Hugo HURTIS','Lola Gontran','Noemie Forner','Walid boughdiri','Salomé AUBERTIN','Melina Valaythen','Pierre-Thomas LEBATTEUX'
+])].sort((a,b) => a.localeCompare(b, 'fr', {sensitivity:'base'}));
+
+// ============================================================
+//  LISTE DÉROULANTE AVEC RECHERCHE (réseau, propriétaire)
+//  Tapez un prénom, un nom ou un morceau de mot : les résultats
+//  dont un mot COMMENCE par la saisie apparaissent en premier.
+// ============================================================
+function makeCombo(inputId, listId, values){
+  const input = el(inputId), list = el(listId);
+  const nrm = s => (s||'').toString().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim();
+  const all = values.map(v => ({ v, n: nrm(v), words: nrm(v).split(/[\s\-'’/&]+/).filter(Boolean) }));
+  let items = [], active = -1;
+
+  function render(){
+    const q = nrm(input.value);
+    let res = all;
+    if(q){
+      const tokens = q.split(/\s+/).filter(Boolean);
+      // 1) le 1er mot (prénom) commence par la saisie  2) un autre mot  3) contient la saisie
+      const first = [], starts = [], contains = [];
+      all.forEach(o => {
+        if(tokens.every(t => o.words.some(w => w.startsWith(t)))){
+          (o.words[0] && o.words[0].startsWith(tokens[0]) ? first : starts).push(o);
+        }
+        else if(o.n.includes(q)) contains.push(o);
+      });
+      res = first.concat(starts, contains);
+    }
+    items = res;
+    active = items.length ? 0 : -1;
+    list.innerHTML = items.length
+      ? items.map((o,i) => `<li data-i="${i}"${i===active?' class="active"':''}>${escapeHtml(o.v)}</li>`).join('')
+      : '<li class="empty">Aucun résultat</li>';
+    list.classList.add('show');
+    list.scrollTop = 0;
+    requestAnimationFrame(() => list.scrollIntoView({block:'nearest', behavior:'smooth'}));
+  }
+  function highlight(){
+    list.querySelectorAll('li[data-i]').forEach((li,i) => li.classList.toggle('active', i===active));
+    const a = list.querySelector('li.active'); if(a) a.scrollIntoView({block:'nearest'});
+  }
+  function choose(i){
+    if(i<0 || !items[i]) return;
+    input.value = items[i].v;
+    input.setCustomValidity('');
+    list.classList.remove('show');
+  }
+  input.addEventListener('focus', render);
+  input.addEventListener('input', () => { input.setCustomValidity(''); render(); });
+  input.addEventListener('keydown', e => {
+    if(e.key === 'ArrowDown'){ e.preventDefault(); if(!list.classList.contains('show')) render(); else if(active < items.length-1){ active++; highlight(); } }
+    else if(e.key === 'ArrowUp'){ e.preventDefault(); if(active > 0){ active--; highlight(); } }
+    else if(e.key === 'Enter'){ if(list.classList.contains('show') && active >= 0){ e.preventDefault(); choose(active); } }
+    else if(e.key === 'Escape'){ if(list.classList.contains('show')){ e.preventDefault(); e.stopPropagation(); list.classList.remove('show'); } }
+  });
+  list.addEventListener('mousedown', e => {
+    const li = e.target.closest('li[data-i]'); if(!li) return;
+    e.preventDefault(); choose(Number(li.dataset.i));
+  });
+  input.addEventListener('blur', () => {
+    list.classList.remove('show');
+    // saisie exacte à la casse/aux accents près -> on la corrige vers la valeur officielle
+    const q = nrm(input.value);
+    const exact = all.find(o => o.n === q);
+    if(exact) input.value = exact.v;
+  });
+  return {
+    get value(){ return values.includes(input.value) ? input.value : ''; },
+    set value(v){ input.value = v || ''; input.setCustomValidity(''); },
+    // Renvoie true si la saisie correspond à une valeur de la liste ; sinon affiche l'erreur.
+    check(required){
+      if(!input.value.trim() && !required){ input.setCustomValidity(''); return true; }
+      if(values.includes(input.value)){ input.setCustomValidity(''); return true; }
+      input.setCustomValidity('Choisissez une valeur dans la liste.');
+      input.reportValidity();
+      return false;
+    },
+  };
+}
+const reseauCombo = makeCombo('imp-reseau', 'imp-reseau-list', RESEAUX);
+const ownerCombo  = makeCombo('imp-owner',  'imp-owner-list',  OWNERS);
+const LAST_OWNER_KEY = 'hsc_last_owner';
+
 function fillSelect(id, values){
   const s = el(id);
   s.innerHTML = '<option value="" disabled selected>— Choisir —</option>'
@@ -374,7 +505,7 @@ fillSelect('imp-marque', MARQUES);
 fillSelect('imp-source', SOURCES);
 fillSelect('imp-salon', SALONS);
 
-// Ouvre la modale et résout avec { marque, source, salon, importName } ou null si annulé.
+// Ouvre la modale et résout avec { marque, source, salon, importName, reseau, owner } ou null si annulé.
 // progress optionnel : {current, total, fileLabel} pour afficher "Fichier X/N : nom.csv"
 // lors d'un import de plusieurs fichiers (le formulaire est demandé pour chacun).
 function openImportForm(defaultName, progress){
@@ -394,6 +525,11 @@ function openImportForm(defaultName, progress){
     el('imp-name').value = defaultName || '';
     el('imp-salon-row').style.display = 'none';
     el('imp-salon').required = false;
+    document.querySelectorAll('input[name="imp-reseau-yn"]').forEach(r => r.checked = false);
+    el('imp-reseau-row').style.display = 'none';
+    reseauCombo.value = '';
+    let lastOwner = ''; try{ lastOwner = localStorage.getItem(LAST_OWNER_KEY) || ''; }catch{}
+    ownerCombo.value = OWNERS.includes(lastOwner) ? lastOwner : '';
     overlay.classList.add('show');
     el('imp-name').focus();
 
@@ -405,9 +541,19 @@ function openImportForm(defaultName, progress){
     }
     el('imp-source').addEventListener('change', updateSalonVisibility);
 
+    const reseauYN = () => (document.querySelector('input[name="imp-reseau-yn"]:checked') || {}).value || '';
+    function updateReseauVisibility(){
+      const yes = reseauYN() === 'oui';
+      el('imp-reseau-row').style.display = yes ? '' : 'none';
+      if(!yes) reseauCombo.value = '';
+    }
+    const reseauRadios = document.querySelectorAll('input[name="imp-reseau-yn"]');
+    reseauRadios.forEach(r => r.addEventListener('change', updateReseauVisibility));
+
     function cleanup(){
       overlay.classList.remove('show');
       el('imp-source').removeEventListener('change', updateSalonVisibility);
+      reseauRadios.forEach(r => r.removeEventListener('change', updateReseauVisibility));
       form.removeEventListener('submit', onSubmit);
       el('imp-cancel').removeEventListener('click', onCancel);
     }
@@ -418,8 +564,15 @@ function openImportForm(defaultName, progress){
       const salon = source === 'Salon' ? el('imp-salon').value : '';
       const importName = el('imp-name').value.trim() || defaultName;
       if(!marque || !source || (source === 'Salon' && !salon)) return;
+      const reseauPro = reseauYN();
+      if(!reseauPro) return;
+      if(reseauPro === 'oui' && !reseauCombo.check(true)) return;
+      if(!ownerCombo.check(true)) return;
+      const reseau = reseauPro === 'oui' ? reseauCombo.value : '';
+      const owner = ownerCombo.value;
+      try{ localStorage.setItem(LAST_OWNER_KEY, owner); }catch{}
       cleanup();
-      resolve({ marque, source, salon, importName });
+      resolve({ marque, source, salon, importName, reseau, owner });
     }
     function onCancel(){ cleanup(); resolve(null); }
     form.addEventListener('submit', onSubmit);
@@ -1442,6 +1595,7 @@ function buildOutput(){
   if(anyImportMeta){
     outCols.push('Marque', 'Source du contact');
     if(anySalonSource) outCols.push('Salon');
+    outCols.push('Réseau professionnel', 'Propriétaire');
   }
   if(anyPrincipal) outCols.push('E-mail principal');
   if(anySupp) outCols.push('E-mails supplémentaires');
@@ -1504,6 +1658,8 @@ function buildOutput(){
       if(c === 'Marque') out[c] = rowMeta ? rowMeta.marque : '';
       else if(c === 'Source du contact') out[c] = rowMeta ? rowMeta.source : '';
       else if(c === 'Salon') out[c] = (rowMeta && rowMeta.source === 'Salon') ? rowMeta.salon : '';
+      else if(c === 'Réseau professionnel') out[c] = rowMeta ? (rowMeta.reseau || '') : '';
+      else if(c === 'Propriétaire') out[c] = rowMeta ? (rowMeta.owner || '') : '';
       else if(c === 'E-mail principal') out[c] = emailPrincipal;
       else if(c === 'E-mails supplémentaires') out[c] = emailSupp;
       else if(c === 'Notes'){ out[c] = noteValue; if(autresContacts) out.__filled[c] = true; }
