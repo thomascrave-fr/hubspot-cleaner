@@ -234,7 +234,7 @@ td.filled{background:var(--jade-soft)!important;color:var(--jade-deep);font-weig
   <button class="nav-home" id="nav-home">← Accueil</button>
   <div class="topbar-right">
     <button class="si-btn" id="si-btn" title="Clé API Societeinfo (enrichissement du numéro de téléphone)">Societeinfo</button>
-    <span class="topbar-tag" id="topbar-tag">v18 · 08-24</span>
+    <span class="topbar-tag" id="topbar-tag">v19 · 12-10</span>
   </div>
 </header>
 
@@ -403,6 +403,9 @@ td.filled{background:var(--jade-soft)!important;color:var(--jade-deep);font-weig
 
 <script>
 const el = id => document.getElementById(id);
+// Version affichée en haut à droite : à incrémenter à chaque modification (vNN · MM-JJ)
+const APP_VERSION = 'v19 · 12-10';
+el('topbar-tag').textContent = APP_VERSION;
 
 // ============================================================
 //  ⚙️  CONFIGURATION  ⚙️
@@ -697,7 +700,7 @@ function showView(name){
   el('view-home').classList.toggle('show', name==='home');
   el('view-workspace').classList.toggle('show', name==='workspace');
   el('nav-home').classList.toggle('show', name==='workspace');
-  el('topbar-tag').textContent = name==='workspace' ? (currentFilename || 'v2') : 'v2';
+  el('topbar-tag').textContent = name==='workspace' ? (currentFilename || APP_VERSION) : APP_VERSION;
   window.scrollTo({top:0});
 }
 function goHome(){ showView('home'); renderDrive(); renderHistory(); }
