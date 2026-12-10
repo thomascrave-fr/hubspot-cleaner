@@ -38,6 +38,12 @@ body{
 .nav-home{display:none;align-items:center;gap:7px;font-size:12px;font-weight:600;color:#fff;background:transparent;border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:7px 13px;cursor:pointer}
 .nav-home:hover{border-color:var(--jade);color:#9BE6CC}
 .nav-home.show{display:inline-flex}
+.topbar-right{display:flex;align-items:center;gap:10px}
+.si-btn{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:rgba(255,255,255,.75);background:transparent;border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:7px 13px;cursor:pointer}
+.si-btn::before{content:'';width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.35)}
+.si-btn.on{color:#fff}
+.si-btn.on::before{background:var(--jade)}
+.si-btn:hover{border-color:var(--jade)}
 
 .shell{max-width:1180px;margin:0 auto;padding:clamp(24px,5vw,48px) clamp(16px,4vw,40px) 64px}
 .eyebrow{font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--jade-deep);margin-bottom:10px}
@@ -226,7 +232,10 @@ td.filled{background:var(--jade-soft)!important;color:var(--jade-deep);font-weig
     <span class="brand-sub">Préparation des imports</span>
   </div>
   <button class="nav-home" id="nav-home">← Accueil</button>
-  <span class="topbar-tag" id="topbar-tag">v18 · 08-24</span>
+  <div class="topbar-right">
+    <button class="si-btn" id="si-btn" title="Clé API Societeinfo (enrichissement du numéro de téléphone)">Societeinfo</button>
+    <span class="topbar-tag" id="topbar-tag">v18 · 08-24</span>
+  </div>
 </header>
 
 <input type="file" id="file-input" accept=".csv,.zip" multiple style="display:none">
@@ -286,6 +295,26 @@ td.filled{background:var(--jade-soft)!important;color:var(--jade-deep);font-weig
       <div class="modal-actions">
         <button type="button" class="btn-modal-cancel" id="imp-cancel">Annuler</button>
         <button type="submit" class="btn-modal-submit">Valider</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ====================== MODALE : CLÉ SOCIETEINFO ====================== -->
+<div class="modal-overlay" id="si-modal">
+  <div class="modal-card">
+    <div class="modal-title">Clé API Societeinfo</div>
+    <div class="modal-sub">Active l'ajout de la colonne « Numéro de téléphone » pendant « Nettoyer et enrichir ». La clé est enregistrée uniquement dans ce navigateur, jamais sur GitHub : à saisir une seule fois par ordinateur.</div>
+    <form id="si-form">
+      <div class="field">
+        <label for="si-key">Clé API</label>
+        <input type="password" id="si-key" autocomplete="off" placeholder="Collez votre clé ici">
+        <div class="field-hint" id="si-status"></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-modal-cancel" id="si-remove">Supprimer la clé</button>
+        <button type="button" class="btn-modal-cancel" id="si-cancel">Fermer</button>
+        <button type="submit" class="btn-modal-submit">Enregistrer</button>
       </div>
     </form>
   </div>
@@ -966,6 +995,7 @@ function computeAnomalies(outCols, rows){
   if(cols.firstname && outCols.includes(cols.firstname)) checks.push({ field: cols.firstname, kind:'prenom' });
   if(outCols.includes('E-mail principal')) checks.push({ field:'E-mail principal', kind:'email' });
   cols.phones.forEach(f => { if(outCols.includes(f)) checks.push({ field:f, kind:'telephone' }); });
+  if(outCols.includes(SI_PHONE_COL)) checks.push({ field:SI_PHONE_COL, kind:'telephone' });
   if(cols.siret && outCols.includes(cols.siret)) checks.push({ field: cols.siret, kind:'siret' });
   if(cols.cp    && outCols.includes(cols.cp))    checks.push({ field: cols.cp,    kind:'codepostal' });
   if(cols.ville && outCols.includes(cols.ville)) checks.push({ field: cols.ville, kind:'ville' });
@@ -1314,6 +1344,170 @@ const Sirene = {
   },
 };
 
+// ============================================================
+//  SOCIETEINFO — colonne « Numéro de téléphone » + complément des infos
+//  Téléphone : en priorité result.contacts.phones (numéro de l'entreprise),
+//  sinon le numéro le plus fréquent des sites web (webmaster_phone).
+//  Format E.164 (+33…). La même fiche complète aussi les champs restés
+//  vides (adresse, CP, ville, effectif, NAF) sans crédit supplémentaire.
+//  Un seul appel par SIREN (économie de crédits).
+// ============================================================
+const SI_PHONE_COL = 'Numéro de téléphone';
+// La clé n'est PAS écrite dans ce fichier (il est public) : elle est saisie via le
+// bouton « Societeinfo » et gardée dans le navigateur de la personne qui l'a saisie.
+const SI_KEY_STORE = 'hsc_societeinfo_key';
+const Societeinfo = {
+  DELAY_MS: 250,
+  URL: 'https://societeinfo.com/app/rest/api/v2/company.json/',
+  key(){ try{ return localStorage.getItem(SI_KEY_STORE) || ''; }catch{ return ''; } },
+  // Téléphone de l'entreprise : contacts.phones d'abord, sinon les sites web
+  phoneOf(result){
+    if(!result) return '';
+    const direct = ((result.contacts && result.contacts.phones) || []).map(p => p && p.value).filter(Boolean);
+    return Societeinfo.bestPhone(direct) || Societeinfo.bestPhone(Societeinfo.collectPhones(result.web_infos, []));
+  },
+  // Infos entreprise utiles de la fiche
+  infosOf(result){
+    const o = (result && result.organization) || {}, a = o.address || {}, act = o.activity || {};
+    const f = (result && result.financials) || {};
+    const street = [a.postal_address_additional_name && /^\d/.test(a.street||'') ? '' : a.postal_address_additional_name, a.street].filter(Boolean).join(' ');
+    return {
+      siret: /^\d{14}$/.test(o.full_registration_number || '') ? o.full_registration_number : '',
+      adresse: street, cp: a.postal_code || '', ville: a.city || '',
+      effectif: (f.last_staff != null && f.last_staff !== '') ? String(f.last_staff) : '',
+      naf: act.ape_code || '', nafLabel: act.ape_name || '',
+    };
+  },
+  // Tous les champs « *phone* » d'un objet (hors fax)
+  collectPhones(obj, out){
+    if(obj == null) return out;
+    if(Array.isArray(obj)){ obj.forEach(v => Societeinfo.collectPhones(v, out)); return out; }
+    if(typeof obj === 'object'){
+      Object.entries(obj).forEach(([k, v]) => {
+        if(/phone/i.test(k) && !/fax/i.test(k) && v != null && typeof v !== 'object') out.push(String(v));
+        else Societeinfo.collectPhones(v, out);
+      });
+    }
+    return out;
+  },
+  // Numéro le plus fréquent parmi les numéros français valides ; à égalité, une ligne fixe
+  bestPhone(raw){
+    const counts = new Map();
+    raw.forEach(v => {
+      const e164 = formatPhone(v);
+      if(/^\+33[1-9]\d{8}$/.test(e164)) counts.set(e164, (counts.get(e164) || 0) + 1);
+    });
+    let best = '', bestN = 0;
+    counts.forEach((n, p) => {
+      const fixe = /^\+33[1-59]/.test(p), bestFixe = /^\+33[1-59]/.test(best);
+      if(n > bestN || (n === bestN && fixe && !bestFixe)){ best = p; bestN = n; }
+    });
+    return best;
+  },
+  async call(url){
+    const res = await fetch(url);
+    let json = null; try{ json = await res.json(); }catch{}
+    return { status: res.status, ok: res.ok && !!json && json.success !== false && !!json.result, json };
+  },
+  fetchBySiren(siren, key){
+    return Societeinfo.call(Societeinfo.URL + encodeURIComponent(siren) + '?key=' + encodeURIComponent(key));
+  },
+  fetchByName(nom, cp, key){
+    const q = new URLSearchParams({ name: nom.substring(0, 100) });
+    if(cp) q.set('postal_code', cp);
+    q.set('key', key);
+    return Societeinfo.call(Societeinfo.URL.replace(/\/$/, '') + '?' + q.toString());
+  },
+  // L'entreprise renvoyée par une recherche par nom est-elle bien la bonne ?
+  // CP identique (si on en a un) ET nom proche ; sans CP, on exige un nom quasi identique.
+  isSameCompany(result, nom, cp){
+    const o = (result && result.organization) || {};
+    const legal = Sirene.normalize([o.name, o.business_name].filter(Boolean).join(' '));
+    const n = Sirene.normalize(nom);
+    if(!legal || !n) return false;
+    const close = legal.includes(n) || n.includes(legal) || Sirene.jaccard(n, legal) >= 0.5;
+    const cpFound = ((o.address || {}).postal_code || '').replace(/\s/g, '');
+    if(cp) return close && cpFound === cp.replace(/\s/g, '');
+    return legal === n || Sirene.jaccard(n, legal) >= 0.8;
+  },
+  async enrichAll(addLog){
+    const key = Societeinfo.key();
+    fullRows.forEach(r => { r.__siPhone = ''; });   // la colonne existera même si rien n'est trouvé
+    const withSiret = fullRows.filter(r => hasSiret(r));
+    const noSiret = cols.company ? fullRows.filter(r => !hasSiret(r) && (r[cols.company]||'').toString().trim()) : [];
+    // Tâches uniques : une par SIREN connu, une par couple (nom, CP) sans SIRET
+    const tasks = new Map();
+    withSiret.forEach(r => { const s = siretDigits(r[cols.siret]).slice(0, 9); const k = 'S:' + s; if(!tasks.has(k)) tasks.set(k, { type:'siren', siren:s, rows:[] }); tasks.get(k).rows.push(r); });
+    noSiret.forEach(r => {
+      const nom = Sirene.cleanStr(r[cols.company]); const cp = Sirene.cleanStr(cols.cp && r[cols.cp]).replace(/\s/g, '');
+      const k = 'N:' + Sirene.normalize(nom) + '|' + cp;
+      if(!tasks.has(k)) tasks.set(k, { type:'name', nom, cp, rows:[] }); tasks.get(k).rows.push(r);
+    });
+    if(!tasks.size){ addLog('Societeinfo : aucune entreprise à rechercher.', 'warn'); return; }
+    const nSiren = [...tasks.values()].filter(t => t.type === 'siren').length, nName = tasks.size - nSiren;
+    addLog(`Societeinfo : ${nSiren} entreprise(s) avec SIRET (téléphone + compléments)` + (nName ? `, ${nName} sans SIRET (recherche par nom + CP)` : '') + '…', 'info');
+
+    const fill = (row, col, v) => { if(col && v && !(row[col]||'').toString().trim()){ row[col] = v; row.__filled = row.__filled || {}; row.__filled[col] = true; return true; } return false; };
+    let done = 0, phones = 0, siretsFound = 0, completed = 0;
+    for(const t of tasks.values()){
+      if(stopFlag){ addLog("Societeinfo : arrêté par l'utilisateur.", 'warn'); break; }
+      let r;
+      try{ r = t.type === 'siren' ? await Societeinfo.fetchBySiren(t.siren, key) : await Societeinfo.fetchByName(t.nom, t.cp, key); }
+      catch{ addLog("Societeinfo : appel impossible (réseau ou blocage navigateur). Enrichissement interrompu.", 'warn'); break; }
+      if(r.status === 401 || r.status === 403){ addLog(`Societeinfo : clé refusée (erreur ${r.status}). Vérifiez la clé via le bouton « Societeinfo ».`, 'warn'); break; }
+      if(r.status === 402 || r.status === 429){ addLog(`Societeinfo : crédits épuisés ou trop d'appels (erreur ${r.status}). Enrichissement interrompu.`, 'warn'); break; }
+      done++;
+      el('enrich-label').textContent = `Societeinfo : ${done} / ${tasks.size} recherches — ${phones} téléphone(s), ${siretsFound} SIRET retrouvé(s)`;
+      el('enrich-progress').style.width = Math.round(done / tasks.size * 100) + '%';
+      await sleep(Societeinfo.DELAY_MS);
+
+      const result = r.ok ? r.json.result : null;
+      if(t.type === 'name'){
+        const label = `${t.nom}${t.cp ? ' (' + t.cp + ')' : ''}`;
+        if(!result){ addLog(`✗ Societeinfo : ${label} — non trouvé`, 'info'); continue; }
+        if(!Societeinfo.isSameCompany(result, t.nom, t.cp)){
+          addLog(`✗ Societeinfo : ${label} — résultat écarté (« ${(result.organization||{}).name || '?'} » ne correspond pas)`, 'info'); continue;
+        }
+      } else if(!result){ addLog(`☎ ${t.siren} → fiche introuvable${r.status !== 200 ? ' (erreur ' + r.status + ')' : ''}`, 'info'); continue; }
+
+      const inf = Societeinfo.infosOf(result);
+      const phone = Societeinfo.phoneOf(result);
+      if(phone) phones++;
+      if(t.type === 'name' && inf.siret) siretsFound++;
+      addLog(t.type === 'name'
+        ? `✓ Societeinfo : ${t.nom} → ${(result.organization||{}).name || '?'} · ${inf.siret || 'SIRET ?'}${phone ? ' · ☎ ' + phone : ''}`
+        : `☎ ${t.siren} → ${phone || 'aucun numéro'}`, phone || t.type === 'name' ? 'ok' : 'info');
+      t.rows.forEach(row => {
+        if(phone) row.__siPhone = phone;
+        let any = false;
+        if(t.type === 'name') any = fill(row, cols.siret, inf.siret) || any;
+        any = fill(row, cols.adresse, inf.adresse) || any;
+        any = fill(row, cols.cp, inf.cp) || any;
+        any = fill(row, cols.ville, inf.ville) || any;
+        any = fill(row, cols.effectif, inf.effectif) || any;
+        if(!row.__nafCode && inf.naf){ row.__nafCode = inf.naf; row.__nafLabel = nafLabel(inf.naf) || inf.nafLabel; any = true; }
+        if(any) completed++;
+      });
+    }
+    addLog(`Societeinfo terminé : ${phones} numéro(s) de téléphone, ${siretsFound} SIRET retrouvé(s), ${completed} ligne(s) complétée(s).`, 'ok');
+  },
+};
+function refreshSiButton(){ el('si-btn').classList.toggle('on', !!Societeinfo.key()); el('si-btn').title = Societeinfo.key() ? 'Societeinfo actif : la colonne « Numéro de téléphone » sera ajoutée' : 'Societeinfo non configuré : cliquez pour ajouter une clé API'; }
+el('si-btn').addEventListener('click', () => {
+  el('si-key').value = '';
+  el('si-status').textContent = Societeinfo.key() ? '✓ Une clé est enregistrée dans ce navigateur. Collez-en une nouvelle pour la remplacer.' : 'Aucune clé enregistrée.';
+  el('si-modal').classList.add('show'); el('si-key').focus();
+});
+el('si-cancel').addEventListener('click', () => el('si-modal').classList.remove('show'));
+el('si-remove').addEventListener('click', () => { try{ localStorage.removeItem(SI_KEY_STORE); }catch{} refreshSiButton(); el('si-modal').classList.remove('show'); });
+el('si-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const k = el('si-key').value.trim();
+  if(k){ try{ localStorage.setItem(SI_KEY_STORE, k); }catch{} }
+  refreshSiButton(); el('si-modal').classList.remove('show');
+});
+refreshSiButton();
+
 function siretDigits(v){ let s=(v||'').toString().trim().replace(/\s/g,''); if(/e/i.test(s)||s.includes('.')){ const n=Number(s); if(isFinite(n)) s=Math.round(n).toString(); } return s; }
 function hasSiret(row){ return cols.siret && /^\d{14}$/.test(siretDigits(row[cols.siret])); }
 
@@ -1385,6 +1579,9 @@ async function runProcess(){
       addLog(`Enrichissement terminé : ${siretFound} SIRET trouvés, ${siretMiss} introuvables.`, 'ok');
     }
   }
+
+  // Numéro de téléphone via Societeinfo (si une clé est enregistrée)
+  if(Societeinfo.key() && !stopFlag) await Societeinfo.enrichAll(addLog);
 
   // Nettoyage + aperçu du résultat
   addLog('Nettoyage appliqué (casse, téléphones, dates, colonnes, doublons d\'email).', 'ok');
@@ -1587,6 +1784,7 @@ function buildOutput(){
   const anyPrincipal = plan.some(p => p.principal);
   const anySupp = plan.some(p => p.supp);
   const anyNaf = fullRows.some(r => r.__nafCode || r.__nafLabel);
+  const anySiPhone = fullRows.some(r => '__siPhone' in r);   // Societeinfo a tourné sur ce fichier
 
   // Ordre des colonnes de sortie
   const anyImportMeta = fullRows.some(r => r.__importMeta);
@@ -1604,6 +1802,10 @@ function buildOutput(){
     else outCols.push(h);
   });
   if(anyNaf) outCols.push('Code NAF', 'Libellé NAF');
+  if(anySiPhone){
+    const at = outCols.indexOf(COMPANY_COL_2);
+    if(at >= 0) outCols.splice(at+1, 0, SI_PHONE_COL); else outCols.push(SI_PHONE_COL);
+  }
   if(needNotes) outCols.push('Notes');
 
   const rows = fullRows.map((src, i) => {
@@ -1664,6 +1866,7 @@ function buildOutput(){
       else if(c === 'E-mails supplémentaires') out[c] = emailSupp;
       else if(c === 'Notes'){ out[c] = noteValue; if(autresContacts) out.__filled[c] = true; }
       else if(c === COMPANY_COL_1 || c === COMPANY_COL_2) out[c] = companyName;
+      else if(c === SI_PHONE_COL){ out[c] = src.__siPhone || ''; if(src.__siPhone) out.__filled[c] = true; }
       else if(c === 'Code NAF'){ out[c] = src.__nafCode || ''; if(src.__nafCode) out.__filled[c] = true; }
       else if(c === 'Libellé NAF'){ out[c] = src.__nafLabel || ''; if(src.__nafLabel) out.__filled[c] = true; }
       else { out[c] = r[c] ?? ''; if(src.__filled && src.__filled[c]) out.__filled[c] = true; }
