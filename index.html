@@ -629,7 +629,9 @@ function resolveCols(headers){
   const find = re => headers.find(h => re.test(norm(h)));
   const findAll = re => headers.filter(h => re.test(norm(h)));
   return {
-    company: headers.find(h=>/entreprise/.test(norm(h))&&/nom/.test(norm(h))) || find(/entreprise|raison.?social|societe/),
+    // Jamais une colonne d'adresse, de CP, de ville, de téléphone… même si elle contient « entreprise »
+    company: headers.find(h=>/entreprise/.test(norm(h))&&/nom/.test(norm(h)))
+      || headers.find(h => /entreprise|raison.?social|societe/.test(norm(h)) && !/adresse|code.?postal|ville|tel|phone|effectif|siret|mail|type|boite/.test(norm(h))),
     siret: find(/siret/),
     cp: find(/code.?postal|^cp$/),
     ville: find(/ville/),
@@ -669,6 +671,7 @@ function mapHeader(h){
   if(/type.*etabl|entite/.test(n)) return 'Type établissement';
   if(/boite postal|^bp$/.test(n)) return 'Boîte postale';
   if(/adresse|address|^rue$/.test(n)) return /\b2\b|complement/.test(n) ? 'Adresse entreprise 2' : 'Adresse entreprise';
+  if(/nom commercial|enseigne|^nom (de l.?)?(entreprise|societe|etablissement)/.test(n)) return 'Nom entreprise';   // « Nom commercial » = nom de l'entreprise
   if(/commercial|auteur/.test(n)) return 'Commercial nom';
   if(/civilite|civility|^title$|salutation/.test(n)) return 'Civilité';
   if(/prenom|first.?name|given.?name/.test(n)) return 'Prénom';
