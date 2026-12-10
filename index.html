@@ -234,7 +234,7 @@ td.filled{background:var(--jade-soft)!important;color:var(--jade-deep);font-weig
   <button class="nav-home" id="nav-home">← Accueil</button>
   <div class="topbar-right">
     <button class="si-btn" id="si-btn" title="Clé API Societeinfo (enrichissement du numéro de téléphone)">Societeinfo</button>
-    <span class="topbar-tag" id="topbar-tag">v22 · 12-10</span>
+    <span class="topbar-tag" id="topbar-tag">v24 · 12-11</span>
   </div>
 </header>
 
@@ -405,7 +405,7 @@ td.filled{background:var(--jade-soft)!important;color:var(--jade-deep);font-weig
 <script>
 const el = id => document.getElementById(id);
 // Version affichée en haut à droite : à incrémenter à chaque modification (vNN · MM-JJ)
-const APP_VERSION = 'v22 · 12-10';
+const APP_VERSION = 'v24 · 12-11';
 el('topbar-tag').textContent = APP_VERSION;
 
 // ============================================================
@@ -1424,6 +1424,19 @@ const Societeinfo = {
     q.set('key', key);
     return Societeinfo.call(Societeinfo.URL.replace(/\/$/, '') + '?' + q.toString());
   },
+  // Noms à essayer : le nom complet, puis le nom sans marque de franchise ni « Agence/Cabinet »
+  // (« CENTURY 21 MARTINOT PROVINS » -> « MARTINOT PROVINS »). Variante ignorée si elle se
+  // réduit à la ville ou à un mot générique (« NEXITY MELUN » -> « MELUN » : trop risqué).
+  BRANDS_RE: /^(orpi|century\s*21|nexity|citya|foncia|laforet|la\s*foret|guy\s*hoquet|era(\s+immobilier)?|stephane\s*plaza(\s+immobilier)?|square\s*habitat|l\s*['’]?\s*adresse|arthurimmo|optimhome|iad(\s+france)?|safti|immo\s*de\s*france|actif)\b[\s\-:–]*/i,
+  nameVariants(nom, ville){
+    const out = [nom];
+    let v = nom.replace(Societeinfo.BRANDS_RE, '').replace(/^(agence|cabinet|groupe)\s+/i, '').trim();
+    const n = Sirene.normalize(v), nv = Sirene.normalize(ville || '');
+    const generic = /^(immo|immobilier|immobiliere|gestion|transaction|transactions|conseil|habitat)?$/;
+    if(v && n !== Sirene.normalize(nom) && n.replace(/\s/g, '').length >= 4 && !generic.test(n) && !(nv && (nv === n || nv.startsWith(n))))
+      out.push(v);
+    return out;
+  },
   // L'entreprise renvoyée par une recherche par nom est-elle bien la bonne ?
   // CP identique (si on en a un) ET nom proche ; sans CP, on exige un nom quasi identique.
   isSameCompany(result, nom, cp){
@@ -1446,8 +1459,9 @@ const Societeinfo = {
     withSiret.forEach(r => { const s = siretDigits(r[cols.siret]).slice(0, 9); const k = 'S:' + s; if(!tasks.has(k)) tasks.set(k, { type:'siren', siren:s, rows:[] }); tasks.get(k).rows.push(r); });
     noSiret.forEach(r => {
       const nom = Sirene.cleanStr(r[cols.company]); const cp = Sirene.cleanStr(cols.cp && r[cols.cp]).replace(/\s/g, '');
+      const ville = Sirene.cleanStr(cols.ville && r[cols.ville]);
       const k = 'N:' + Sirene.normalize(nom) + '|' + cp;
-      if(!tasks.has(k)) tasks.set(k, { type:'name', nom, cp, rows:[] }); tasks.get(k).rows.push(r);
+      if(!tasks.has(k)) tasks.set(k, { type:'name', nom, cp, ville, rows:[] }); tasks.get(k).rows.push(r);
     });
     if(!tasks.size){ addLog('Societeinfo : aucune entreprise à rechercher.', 'warn'); return; }
     const nSiren = [...tasks.values()].filter(t => t.type === 'siren').length, nName = tasks.size - nSiren;
@@ -1455,33 +1469,53 @@ const Societeinfo = {
 
     const fill = (row, col, v) => { if(col && v && !(row[col]||'').toString().trim()){ row[col] = v; row.__filled = row.__filled || {}; row.__filled[col] = true; return true; } return false; };
     let done = 0, phones = 0, siretsFound = 0, completed = 0;
+    let nameCalls = 0, nameErrors = 0, fatal = '';
     for(const t of tasks.values()){
       if(stopFlag){ addLog("Societeinfo : arrêté par l'utilisateur.", 'warn'); break; }
-      let r;
-      try{ r = t.type === 'siren' ? await Societeinfo.fetchBySiren(t.siren, key) : await Societeinfo.fetchByName(t.nom, t.cp, key); }
-      catch{ addLog("Societeinfo : appel impossible (réseau ou blocage navigateur). Enrichissement interrompu.", 'warn'); break; }
-      if(r.status === 401 || r.status === 403){ addLog(`Societeinfo : clé refusée (erreur ${r.status}). Vérifiez la clé via le bouton « Societeinfo ».`, 'warn'); break; }
-      if(r.status === 402 || r.status === 429){ addLog(`Societeinfo : crédits épuisés ou trop d'appels (erreur ${r.status}). Enrichissement interrompu.`, 'warn'); break; }
-      done++;
+      let result = null;
+      if(t.type === 'name'){
+        // Recherche par nom : nom complet, puis (si besoin) le nom sans la marque de franchise
+        const label = `${t.nom}${t.cp ? ' (' + t.cp + ')' : ''}`;
+        let rejected = '';
+        for(const v of Societeinfo.nameVariants(t.nom, t.ville)){
+          let r = null;
+          nameCalls++;
+          // Une entreprise inconnue renvoie une erreur que le navigateur bloque : on la compte comme « non trouvée »
+          try{ r = await Societeinfo.fetchByName(v, t.cp, key); }catch{ nameErrors++; }
+          await sleep(Societeinfo.DELAY_MS);
+          if(r && (r.status === 401 || r.status === 403)){ fatal = `clé refusée (erreur ${r.status}). Vérifiez la clé via le bouton « Societeinfo ».`; break; }
+          if(r && (r.status === 402 || r.status === 429)){ fatal = `crédits épuisés ou trop d'appels (erreur ${r.status}).`; break; }
+          const res = r && r.ok ? r.json.result : null;
+          if(!res) continue;
+          if(Societeinfo.isSameCompany(res, v, t.cp)){ result = res; t.usedName = v; break; }
+          rejected = (res.organization || {}).name || '?';
+        }
+        if(fatal) break;
+        done++;
+        if(!result){
+          addLog(rejected ? `✗ Societeinfo : ${label} — résultat écarté (« ${rejected} » ne correspond pas)` : `✗ Societeinfo : ${label} — non trouvé`, 'info');
+        }
+      } else {
+        let r;
+        try{ r = await Societeinfo.fetchBySiren(t.siren, key); }
+        catch{ addLog("Societeinfo : appel impossible (réseau ou blocage navigateur). Enrichissement interrompu.", 'warn'); break; }
+        await sleep(Societeinfo.DELAY_MS);
+        if(r.status === 401 || r.status === 403){ fatal = `clé refusée (erreur ${r.status}). Vérifiez la clé via le bouton « Societeinfo ».`; break; }
+        if(r.status === 402 || r.status === 429){ fatal = `crédits épuisés ou trop d'appels (erreur ${r.status}).`; break; }
+        done++;
+        result = r.ok ? r.json.result : null;
+        if(!result) addLog(`☎ ${t.siren} → fiche introuvable${r.status !== 200 ? ' (erreur ' + r.status + ')' : ''}`, 'info');
+      }
       el('enrich-label').textContent = `Societeinfo : ${done} / ${tasks.size} recherches — ${phones} téléphone(s), ${siretsFound} SIRET retrouvé(s)`;
       el('enrich-progress').style.width = Math.round(done / tasks.size * 100) + '%';
-      await sleep(Societeinfo.DELAY_MS);
-
-      const result = r.ok ? r.json.result : null;
-      if(t.type === 'name'){
-        const label = `${t.nom}${t.cp ? ' (' + t.cp + ')' : ''}`;
-        if(!result){ addLog(`✗ Societeinfo : ${label} — non trouvé`, 'info'); continue; }
-        if(!Societeinfo.isSameCompany(result, t.nom, t.cp)){
-          addLog(`✗ Societeinfo : ${label} — résultat écarté (« ${(result.organization||{}).name || '?'} » ne correspond pas)`, 'info'); continue;
-        }
-      } else if(!result){ addLog(`☎ ${t.siren} → fiche introuvable${r.status !== 200 ? ' (erreur ' + r.status + ')' : ''}`, 'info'); continue; }
+      if(!result) continue;
 
       const inf = Societeinfo.infosOf(result);
       const phone = Societeinfo.phoneOf(result);
       if(phone) phones++;
       if(t.type === 'name' && inf.siret) siretsFound++;
       addLog(t.type === 'name'
-        ? `✓ Societeinfo : ${t.nom} → ${(result.organization||{}).name || '?'} · ${inf.siret || 'SIRET ?'}${phone ? ' · ☎ ' + phone : ''}`
+        ? `✓ Societeinfo : ${t.nom}${t.usedName && t.usedName !== t.nom ? ' (cherché « ' + t.usedName + ' »)' : ''} → ${(result.organization||{}).name || '?'} · ${inf.siret || 'SIRET ?'}${phone ? ' · ☎ ' + phone : ''}`
         : `☎ ${t.siren} → ${phone || 'aucun numéro'}`, phone || t.type === 'name' ? 'ok' : 'info');
       t.rows.forEach(row => {
         if(phone) row.__siPhone = phone;
@@ -1495,6 +1529,8 @@ const Societeinfo = {
         if(any) completed++;
       });
     }
+    if(fatal) addLog(`Societeinfo : ${fatal} Enrichissement interrompu.`, 'warn');
+    if(nameCalls >= 5 && nameErrors === nameCalls) addLog("Societeinfo : aucune recherche par nom n'a abouti (toutes bloquées par le navigateur). Si ça se répète, signalez-le.", 'warn');
     addLog(`Societeinfo terminé : ${phones} numéro(s) de téléphone, ${siretsFound} SIRET retrouvé(s), ${completed} ligne(s) complétée(s).`, 'ok');
   },
 };
